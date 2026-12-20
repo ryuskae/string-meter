@@ -46,7 +46,7 @@
     .fill{
       position:absolute;left:0;bottom:0;width:100%;height:0;
       background:linear-gradient(180deg,#66bb6a,#2e7d32);
-      border-radius:14px 14px 10px 10px;transition:height .12s ease-out;
+      border-radius:14px 14px 10px 10px;transition:height .4s ease-out;
     }
     .freq-tag{
       position:absolute;left:-118px;top:50%;transform:translateY(-50%);
@@ -174,30 +174,9 @@
     }
   }
 
-  // 바늘 움직임: 들어오는 값마다 바로 판단한다.
-  // 최근 0.5초 안의 값(최대 5개) 가운데 서로 비슷한(40센트 이내) 값이 2개 이상 모인 무리를 찾아
-  // 그 무리의 가운데 값을 쓴다. 잡음이나 배음 때문에 한 번씩 튀는 값은 무리를 이루지 못해 무시된다.
-  let recent=[];let smooth=null;let smoothIdx=-1;
-  const KEEP_MS=500,KEEP_N=5,AGREE_CENTS=40,FOLLOW=0.6,JUMP_CENTS=50;
-  function median(a){const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)];}
-  function steady(f,now){
-    recent.push({f,t:now});
-    recent=recent.filter(r=>now-r.t<=KEEP_MS).slice(-KEEP_N);
-    const vals=recent.map(r=>r.f);
-    let best=null,bestScore=0;
-    for(const v of vals){
-      const group=vals.filter(w=>Math.abs(cents(w,v))<=AGREE_CENTS);
-      // 같은 크기면 지금 바늘이 있는 쪽, 그다음은 가장 최근 값 쪽을 고른다
-      const score=group.length+(smooth&&Math.abs(cents(v,smooth))<=AGREE_CENTS?0.5:0)+(v===f?0.25:0);
-      if(score>bestScore){bestScore=score;best=group;}
-    }
-    if(!best||best.length<2)return null;   // 아직 믿을 만한 값이 없으면 바늘을 그대로 둔다
-    const m=median(best);
-    const idx=nearestIdx(m);
-    if(smooth===null||idx!==smoothIdx||Math.abs(cents(m,smooth))>JUMP_CENTS){smooth=m;smoothIdx=idx;}
-    else{smooth=smooth*Math.pow(2,cents(m,smooth)*FOLLOW/1200);}
-    return smooth;
-  }
+  // 바늘 움직임 (qiuxiang/tuner와 같은 방식): 같은 줄이 두 번 연달아 읽히면 그때부터 들어오는 값마다 바로 그린다.
+  // 흔들림은 막대 높이가 부드럽게 미끄러지는 화면 효과(.fill의 transition)로 잡는다.
+  let lastName=null;
 
   function renderGuitarFrequency(f){
     const idx=nearestIdx(f), s=STR[idx];
@@ -214,10 +193,10 @@
   document.addEventListener('DOMContentLoaded',()=>{
     tuner.onNoteDetected=function(freq){
       if(freq<70||freq>500)return;
-      // 줄마다 넣은 보정값을 먼저 곱한 뒤 바늘에 반영한다
-      const corrected=freq*(CORR[nearestIdx(freq)]||1.0);
-      const shown=steady(corrected,performance.now());
-      if(shown!==null)renderGuitarFrequency(shown);
+      const idx=nearestIdx(freq);
+      const name=`${STR[idx].no}`;
+      if(name!==lastName){lastName=name;return;}   // 다른 줄로 읽히면 한 번 더 확인
+      renderGuitarFrequency(freq*(CORR[idx]||1.0));   // 줄마다 넣은 보정값을 곱해서 표시
     };
     tuner.start();
   });
