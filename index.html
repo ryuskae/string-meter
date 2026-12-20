@@ -174,20 +174,31 @@
     }
   }
 
-  // 바늘 움직임: 예전에는 한 번 그린 뒤 1.2초 동안 새 값을 무시해서 느렸다.
-  // 이제는 들어오는 값마다 그리되, 최근 3개 값의 가운데 값으로 튀는 값을 걸러 내고
-  // 이전 값에서 절반씩 따라가게 해서 바늘이 떨지 않게 한다.
-  let lastName=null;let lastAt=0;let hist=[];let smooth=null;
-  const GAP_MS=400,FOLLOW=0.5,JUMP_CENTS=60,ATTACK_MS=150;
-  let noteStart=0;
+  // 바늘 움직임: 들어오는 값마다 바로 판단한다.
+  // 최근 0.5초 안의 값(최대 5개) 가운데 서로 비슷한(40센트 이내) 값이 2개 이상 모인 무리를 찾아
+  // 그 무리의 가운데 값을 쓴다. 잡음이나 배음 때문에 한 번씩 튀는 값은 무리를 이루지 못해 무시된다.
+  let recent=[];let smooth=null;let smoothIdx=-1;
+  const KEEP_MS=500,KEEP_N=5,AGREE_CENTS=40,FOLLOW=0.6,JUMP_CENTS=50;
   function median(a){const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)];}
-  function steady(f){
-    hist.push(f);if(hist.length>3)hist.shift();
-    const m=median(hist);
-    if(smooth===null||Math.abs(cents(m,smooth))>JUMP_CENTS){smooth=m;}
+  function steady(f,now){
+    recent.push({f,t:now});
+    recent=recent.filter(r=>now-r.t<=KEEP_MS).slice(-KEEP_N);
+    const vals=recent.map(r=>r.f);
+    let best=null,bestScore=0;
+    for(const v of vals){
+      const group=vals.filter(w=>Math.abs(cents(w,v))<=AGREE_CENTS);
+      // 같은 크기면 지금 바늘이 있는 쪽, 그다음은 가장 최근 값 쪽을 고른다
+      const score=group.length+(smooth&&Math.abs(cents(v,smooth))<=AGREE_CENTS?0.5:0)+(v===f?0.25:0);
+      if(score>bestScore){bestScore=score;best=group;}
+    }
+    if(!best||best.length<2)return null;   // 아직 믿을 만한 값이 없으면 바늘을 그대로 둔다
+    const m=median(best);
+    const idx=nearestIdx(m);
+    if(smooth===null||idx!==smoothIdx||Math.abs(cents(m,smooth))>JUMP_CENTS){smooth=m;smoothIdx=idx;}
     else{smooth=smooth*Math.pow(2,cents(m,smooth)*FOLLOW/1200);}
     return smooth;
   }
+
   function renderGuitarFrequency(f){
     const idx=nearestIdx(f), s=STR[idx];
     fillEl.style.height=(mapLogPct(f)*100)+'%';
@@ -202,17 +213,11 @@
   tuner.init();
   document.addEventListener('DOMContentLoaded',()=>{
     tuner.onNoteDetected=function(freq){
-      const now=performance.now();
       if(freq<70||freq>500)return;
-      const idx=nearestIdx(freq);
-      const corrected=freq*(CORR[idx]||1.0);
-      const s=STR[idx];
-      const name=`${s.no}`;
-      if(now-lastAt>GAP_MS){hist=[];smooth=null;noteStart=now;}   // 잠깐 소리가 끊겼다가 새로 치면 처음부터
-      lastAt=now;
-      if(name!==lastName){lastName=name;hist=[];smooth=null;noteStart=now;return;}   // 다른 줄로 바뀌면 한 번 더 확인
-      if(now-noteStart<ATTACK_MS)return;   // 퉁긴 직후 잠깐 높게 뜨는 소리는 건너뛴다
-      renderGuitarFrequency(steady(corrected));
+      // 줄마다 넣은 보정값을 먼저 곱한 뒤 바늘에 반영한다
+      const corrected=freq*(CORR[nearestIdx(freq)]||1.0);
+      const shown=steady(corrected,performance.now());
+      if(shown!==null)renderGuitarFrequency(shown);
     };
     tuner.start();
   });
