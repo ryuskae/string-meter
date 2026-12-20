@@ -63,8 +63,8 @@
     }
     .tick{position:absolute;left:0;transform:translateY(50%)}
     .dash{display:inline-block;width:22px;height:2px;background:#999;margin-right:8px}
-    .lbl{display:inline-block;color:#333;transition:color .1s,font-weight .1s}
-    .lbl.ok{color:var(--ok);font-weight:700}
+    .lbl{display:inline-block;color:#333;transform-origin:left center;transition:color .1s,font-weight .1s,transform .15s ease-out}
+    .lbl.ok{color:var(--ok);font-weight:800;transform:scale(1.45)}  /* 정확히 맞으면 줄 이름을 크게 */
     .lbl.near-low{color:var(--near-low);font-weight:700}
     .lbl.near-high{color:var(--near-high);font-weight:700}
     @media (max-width:620px){
@@ -121,7 +121,7 @@
   const SEMI=Math.pow(2,1/12);
   const FMAX=STR[0].f*Math.pow(SEMI,4);
   const FMIN=STR[5].f/Math.pow(SEMI,4);
-  const OK_CENTS=2,NEAR_CENTS=40;
+  const OK_CENTS=3,NEAR_CENTS=40;   // ±3센트 안이면 맞음 (일반 튜너와 비슷한 범위)
   const scaleEl=document.getElementById('scale');
   const fillEl=document.getElementById('fill');
   const freqTag=document.getElementById('freq');
@@ -178,7 +178,8 @@
   // 이제는 들어오는 값마다 그리되, 최근 3개 값의 가운데 값으로 튀는 값을 걸러 내고
   // 이전 값에서 절반씩 따라가게 해서 바늘이 떨지 않게 한다.
   let lastName=null;let lastAt=0;let hist=[];let smooth=null;
-  const GAP_MS=400,FOLLOW=0.5,JUMP_CENTS=60;
+  const GAP_MS=400,FOLLOW=0.5,JUMP_CENTS=60,ATTACK_MS=150;
+  let noteStart=0;
   function median(a){const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)];}
   function steady(f){
     hist.push(f);if(hist.length>3)hist.shift();
@@ -207,9 +208,10 @@
       const corrected=freq*(CORR[idx]||1.0);
       const s=STR[idx];
       const name=`${s.no}`;
-      if(now-lastAt>GAP_MS){hist=[];smooth=null;}   // 잠깐 소리가 끊겼다가 새로 치면 처음부터
+      if(now-lastAt>GAP_MS){hist=[];smooth=null;noteStart=now;}   // 잠깐 소리가 끊겼다가 새로 치면 처음부터
       lastAt=now;
-      if(name!==lastName){lastName=name;hist=[];smooth=null;return;}   // 다른 줄로 바뀌면 한 번 더 확인
+      if(name!==lastName){lastName=name;hist=[];smooth=null;noteStart=now;return;}   // 다른 줄로 바뀌면 한 번 더 확인
+      if(now-noteStart<ATTACK_MS)return;   // 퉁긴 직후 잠깐 높게 뜨는 소리는 건너뛴다
       renderGuitarFrequency(steady(corrected));
     };
     tuner.start();
