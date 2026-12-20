@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ko">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>String Meter · Safe Guitar Tuner</title>
+  <title>String Meter · 안전한 기타 튜너</title>
   <style>
     :root { --ok:#1b5e20; --near-low:#c99700; --near-high:#c62828; }
     body{
@@ -93,14 +93,10 @@
 <body>
   <div>
     <h1>String Meter</h1>
-    <h2>Safe Guitar Tuner</h2>
+    <h2>안전한 기타 튜너</h2>
     <p style="max-width:600px; margin:20px auto; font-size:0.9rem; color:#444; line-height:1.5;">
-  No need to know pitch or note names.  
-  Its safe tuning guide reduces the risk of string breakage while keeping your sound precise.
+  음이름을 몰라도, 줄이 끊어질 위험 없이 조율할 수 있습니다.
 </p>
-     <p style="font-size:0.85rem; color:#666; margin-top:6px;">
-    A deviation within ±5 cents is acceptable during tuning.
-  </p>
   </div>
   <div id="status"></div>
   <div class="center-area">
@@ -146,9 +142,9 @@
     return t.querySelector('.lbl');
   }
   (function layout(){
-    addTick(FMAX,'Danger!');
-    for(const s of STR){const el=addTick(s.f,`String ${s.no} (${s.name})`);stringDom[s.no]={el,base:`String ${s.no} (${s.name})`};}
-    addTick(FMIN,'Low');
+    addTick(FMAX,'위험!');
+    for(const s of STR){const el=addTick(s.f,`${s.no}번줄 (${s.name})`);stringDom[s.no]={el,base:`${s.no}번줄 (${s.name})`};}
+    addTick(FMIN,'낮음');
   })();
 
   class MiniTuner{
@@ -161,11 +157,11 @@
       aubio().then(function(a){
         self.pitchDetector=new a.Pitch("default", self.bufferSize, 1, self.audioContext.sampleRate);
         self.ready=true;
-      }).catch(function(err){statusEl.textContent='Pitch engine load failed: '+err.message;});
+      }).catch(function(err){statusEl.textContent='음높이 분석 기능을 불러오지 못했어요.';});
     }
     start(){
       const self=this;
-      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){statusEl.textContent='Microphone not supported in this environment.';return;}
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){statusEl.textContent='이 기기에서는 마이크를 쓸 수 없어요.';return;}
       navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
         const src=self.audioContext.createMediaStreamSource(stream);
         src.connect(self.analyser);
@@ -174,11 +170,23 @@
         self.scriptProcessor.addEventListener('audioprocess',function(e){
           if(!self.ready)return;const input=e.inputBuffer.getChannelData(0);const freq=self.pitchDetector.do(input);if(freq&&self.onNoteDetected){self.onNoteDetected(freq);}});
         if(self.audioContext.state==='suspended')self.audioContext.resume();
-      }).catch(err=>{console.error('Microphone error:',err);statusEl.textContent='Unable to access the microphone.';});
+      }).catch(err=>{console.error('Microphone error:',err);statusEl.textContent='마이크를 쓸 수 없어요. 마이크 사용을 허용해 주세요.';});
     }
   }
 
-  let lastName=null;let lockUntil=0;const HOLD_MS=1200;
+  // 바늘 움직임: 예전에는 한 번 그린 뒤 1.2초 동안 새 값을 무시해서 느렸다.
+  // 이제는 들어오는 값마다 그리되, 최근 3개 값의 가운데 값으로 튀는 값을 걸러 내고
+  // 이전 값에서 절반씩 따라가게 해서 바늘이 떨지 않게 한다.
+  let lastName=null;let lastAt=0;let hist=[];let smooth=null;
+  const GAP_MS=400,FOLLOW=0.5,JUMP_CENTS=60;
+  function median(a){const b=[...a].sort((x,y)=>x-y);return b[Math.floor(b.length/2)];}
+  function steady(f){
+    hist.push(f);if(hist.length>3)hist.shift();
+    const m=median(hist);
+    if(smooth===null||Math.abs(cents(m,smooth))>JUMP_CENTS){smooth=m;}
+    else{smooth=smooth*Math.pow(2,cents(m,smooth)*FOLLOW/1200);}
+    return smooth;
+  }
   function renderGuitarFrequency(f){
     const idx=nearestIdx(f), s=STR[idx];
     fillEl.style.height=(mapLogPct(f)*100)+'%';
@@ -187,7 +195,6 @@
     const d=cents(f,s.f), ad=Math.abs(d), L=stringDom[s.no].el;
     if(ad<=OK_CENTS){L.classList.add('ok');}
     else if(ad<=NEAR_CENTS){L.classList.add(d<0?'near-low':'near-high');L.textContent=`${stringDom[s.no].base} (${d>0?'+':''}${d.toFixed(0)})`;}
-    lockUntil=performance.now()+HOLD_MS;
   }
 
   const tuner=new MiniTuner(440);
@@ -200,9 +207,10 @@
       const corrected=freq*(CORR[idx]||1.0);
       const s=STR[idx];
       const name=`${s.no}`;
-      if(name!==lastName){lastName=name;return;}
-      if(now<lockUntil)return;
-      renderGuitarFrequency(corrected);
+      if(now-lastAt>GAP_MS){hist=[];smooth=null;}   // 잠깐 소리가 끊겼다가 새로 치면 처음부터
+      lastAt=now;
+      if(name!==lastName){lastName=name;hist=[];smooth=null;return;}   // 다른 줄로 바뀌면 한 번 더 확인
+      renderGuitarFrequency(steady(corrected));
     };
     tuner.start();
   });
