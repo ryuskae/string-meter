@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>String Meter · 안전한 기타 튜너</title>
   <style>
-    :root { --ok:#1b5e20; --near-low:#c99700; --near-high:#c62828; }
+    :root { --ok:#1b5e20; --near-low:#c99700; --near-high:#c62828; --h:clamp(400px,calc(100vh - 186px),680px); }
+    @supports (height:100dvh){ :root{ --h:clamp(400px,calc(100dvh - 186px),680px); } }
     body{
       font-family:system-ui,-apple-system,"Apple SD Gothic Neo";
       margin:0;
-      padding:28px 12px 18px;
+      padding:16px 12px 18px;
       color:#111;
       background:#fafafa;
       min-height:100vh;
@@ -17,7 +18,7 @@
       flex-direction:column;
       align-items:center;
       box-sizing:border-box;
-      gap:20px;
+      gap:14px;
       text-align:center;
     }
     h1{margin:0;font-size:1.8rem;font-weight:700}
@@ -25,7 +26,7 @@
     #status{font-size:.78rem;color:#c62828;min-height:1em}
     .center-area{
       display:flex;
-      gap:28px;
+      gap:5px;
       justify-content:center;
       align-items:center;
       width:100%;
@@ -35,9 +36,7 @@
     .meter{
       position:relative;
       width:90px;
-      height:80vh;
-      max-height:540px;
-      min-height:420px;
+      height:var(--h);
       border:1px solid #ddd;
       border-radius:14px;
       background:linear-gradient(180deg,#f9f9f9,#f1f1f1);
@@ -46,55 +45,40 @@
     .fill{
       position:absolute;left:0;bottom:0;width:100%;height:0;
       background:linear-gradient(180deg,#66bb6a,#2e7d32);
-      border-radius:14px 14px 10px 10px;transition:height .4s ease-out;
+      border-radius:3px 3px 13px 13px;transition:height .4s ease-out;
     }
     .freq-tag{
-      position:absolute;left:-118px;top:50%;transform:translateY(-50%);
+      position:absolute;right:calc(100% + 24px);top:50%;transform:translateY(-50%);
       background:rgba(255,255,255,.9);padding:4px 10px;border-radius:10px;
       border:1px solid #ddd;font-size:13px;white-space:nowrap;
     }
-    .scale{
-      position:relative;
-      height:80vh;
-      max-height:540px;
-      min-height:420px;
-      width:240px;
-      flex:0 0 auto;
-    }
-    .tick{position:absolute;left:0;transform:translateY(50%)}
-    .dash{display:inline-block;width:22px;height:2px;background:#999;margin-right:8px}
-    .lbl{display:inline-block;color:#333;transform-origin:left center;transition:color .1s,font-weight .1s,transform .15s ease-out}
+    /* 막대 옆의 자: 반음마다 짧은 눈금, 기타 줄에는 긴 눈금 */
+    .scale{position:relative;height:var(--h);width:210px;flex:0 0 auto}
+    .tick{position:absolute;left:0;height:0;display:flex;align-items:center;white-space:nowrap}
+    .dash{width:30px;height:3px;border-radius:2px;background:#444;margin-right:8px;flex:none}
+    .lbl{display:inline-block;color:#222;font-weight:600;transform-origin:left center;transition:color .1s,transform .15s ease-out}
     .lbl.ok{color:var(--ok);font-weight:800;transform:scale(1.45)}  /* 정확히 맞으면 줄 이름을 크게 */
     .lbl.near-low{color:var(--near-low);font-weight:700}
     .lbl.near-high{color:var(--near-high);font-weight:700}
+    .tick.small .dash{width:11px;height:1px;background:#999;margin-right:4px}
+    .tick.small .lbl{font-size:12px;font-weight:400;color:#888}
+    .tick.small.now .dash{height:2px;background:#111}
+    .tick.small.now .lbl{color:#111;font-weight:800}   /* 줄과 줄 사이를 지날 때 지금 음 */
+    .tick.end .dash{background:#bbb}
+    .tick.end .lbl{color:#777;font-weight:400;font-size:14px}
     @media (max-width:620px){
-    .center-area{
-      flex-direction:column;
-      gap:14px;
+      .center-area{padding-left:76px;box-sizing:border-box}
+      .meter{width:62px}
+      .scale{width:172px}
+      .freq-tag{right:calc(100% + 8px);padding:4px 7px;font-size:12px}
     }
-    .meter{
-      height:65vh;
-      max-height:500px;
-    }
-    .scale{
-      position:absolute;
-      right:-130px;
-      top:50%;
-      transform:translateY(-50%);
-      height:65vh;
-      max-height:500px;
-    }
-    .freq-tag{
-      left:calc(100% + 8px);
-    }
-  }
   </style>
 </head>
 <body>
   <div>
     <h1>String Meter</h1>
     <h2>안전한 기타 튜너</h2>
-    <p style="max-width:600px; margin:20px auto; font-size:0.9rem; color:#444; line-height:1.5;">
+    <p style="max-width:600px; margin:10px auto 0; font-size:0.9rem; color:#444; line-height:1.5;">
   음이름을 몰라도, 줄이 끊어질 위험 없이 조율할 수 있습니다.
 </p>
   </div>
@@ -126,25 +110,30 @@
   const fillEl=document.getElementById('fill');
   const freqTag=document.getElementById('freq');
   const statusEl=document.getElementById('status');
-  const stringDom={};
+  const stringDom={},noteDom={};
+  const NOTES=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 
   function log2(x){return Math.log(x)/Math.LN2}
+  function midiOf(f){return Math.round(69+12*log2(f/440))}
   function clamp(v,a,b){return v<a?a:v>b?b:v}
   function cents(a,b){return 1200*Math.log2(a/b)}
   function mapLogPct(f){const p=(log2(f)-log2(FMIN))/(log2(FMAX)-log2(FMIN));return clamp(p,0,1)}
   function nearestIdx(f){let k=0,m=1e9;for(let i=0;i<STR.length;i++){const d=Math.abs(cents(f,STR[i].f));if(d<m){m=d;k=i}}return k;}
 
-  function addTick(freq,label){
-    const t=document.createElement('div');t.className='tick';
+  function addTick(freq,label,cls){
+    const t=document.createElement('div');t.className='tick '+(cls||'');
     t.style.bottom=(mapLogPct(freq)*100)+'%';
     t.innerHTML=`<span class="dash"></span><span class="lbl">${label}</span>`;
     scaleEl.appendChild(t);
     return t.querySelector('.lbl');
   }
   (function layout(){
-    addTick(FMAX,'위험!');
+    addTick(FMAX,'위험!','end');
     for(const s of STR){const el=addTick(s.f,`${s.no}번줄 (${s.name})`);stringDom[s.no]={el,base:`${s.no}번줄 (${s.name})`};}
-    addTick(FMIN,'낮음');
+    addTick(FMIN,'낮음','end');
+    // 줄과 줄 사이의 음: 반음 하나마다 작은 눈금과 작은 글씨 (검은건반 음은 b로 적는다)
+    const open=STR.map(s=>midiOf(s.f));
+    for(let m=midiOf(FMIN)+1;m<midiOf(FMAX);m++) if(!open.includes(m)) noteDom[m]=addTick(440*Math.pow(2,(m-69)/12),NOTES[m%12],'small').parentElement;
   })();
 
   class MiniTuner{
@@ -183,6 +172,7 @@
     fillEl.style.height=(mapLogPct(f)*100)+'%';
     freqTag.textContent=f.toFixed(2)+' Hz';
     for(const k in stringDom){const L=stringDom[k].el;L.classList.remove('ok','near-low','near-high');L.textContent=stringDom[k].base;}
+    for(const k in noteDom)noteDom[k].classList.toggle('now',+k===midiOf(f));
     const d=cents(f,s.f), ad=Math.abs(d), L=stringDom[s.no].el;
     if(ad<=OK_CENTS){L.classList.add('ok');}
     else if(ad<=NEAR_CENTS){L.classList.add(d<0?'near-low':'near-high');L.textContent=`${stringDom[s.no].base} (${d>0?'+':''}${d.toFixed(0)})`;}
