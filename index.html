@@ -84,7 +84,7 @@
   </div>
   <div id="status"></div>
   <!-- 튜너를 고칠 때마다 번호를 올린다 -->
-  <div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#999">버전 3</div>
+  <div style="position:fixed;right:10px;bottom:6px;font-size:11px;color:#999">버전 4</div>
   <div class="center-area">
     <div class="meter">
       <div id="fill" class="fill"></div>
@@ -138,8 +138,9 @@
     for(let m=midiOf(FMIN)+1;m<midiOf(FMAX);m++) if(!open.includes(m)) noteDom[m]=addTick(440*Math.pow(2,(m-69)/12),NOTES[m%12],'small').parentElement;
   })();
 
+  // (안드로이드 크롬은 태블릿에서 컴퓨터인 척하기도 하므로, 애플 기기가 아닌지로 구별한다)
   // 안드로이드는 통화용 소리 처리(소음 제거, 울림 제거, 음량 자동 조절)가 기타 줄의 낮은 소리를 지워 버리므로 끄고, 마이크 소리를 그대로 받는다.
-  const MIC=/Android/i.test(navigator.userAgent)?{echoCancellation:false,noiseSuppression:false,autoGainControl:false}:true;
+  const MIC=!/Apple/.test(navigator.vendor||'')?{echoCancellation:false,noiseSuppression:false,autoGainControl:false}:true;
 
   // 낮은 줄의 배음을 다른 줄로 잘못 읽는 것을 막는다.
   // 6번줄이 레(D)로 내려가 있으면 2배음이 4번줄과, 5번줄이 솔(G)로 내려가 있으면 2배음이 3번줄과 똑같다. 그 줄들도 따라 울린다.
